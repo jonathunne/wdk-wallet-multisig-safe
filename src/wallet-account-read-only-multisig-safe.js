@@ -566,6 +566,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * @returns {Promise<{fee: bigint}>} Estimated fee in paymaster token units or wei
    * @throws {Error} If the token paymaster reports that the Safe does not hold the paymaster token.
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async quoteSendTransaction (tx, config) {
@@ -587,6 +588,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
    * @returns {Promise<{fee: bigint}>} Estimated fee in paymaster token units or wei
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async quoteTransfer (transferOptions, config) {
@@ -683,6 +685,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
    * @param {bigint} [approveAmount] - In token mode, the amount the operation approves to the paymaster instead of the paymaster client's default (twice the token cost).
    * @returns {Promise<BuiltUserOperation>} The built operation and signing context.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    */
   async _createSafeOperation (transaction, config, approveAmount) {
     const transactions = Array.isArray(transaction) ? transaction : [transaction]
@@ -701,6 +704,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * @param {Object} [txOverrides] - Optional gas overrides extracted from the input transaction(s).
    * @param {bigint} [approveAmount] - In token mode, the amount the operation approves to the paymaster instead of the paymaster client's default (twice the token cost).
    * @returns {Promise<BuiltUserOperation>} The built operation, signing context, and (in token mode) the paymaster quote.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    */
   async _buildUserOperation (calls, config, txOverrides = {}, approveAmount) {
     const smartAccount = await this._getSmartAccount()
@@ -744,6 +748,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * @param {MultisigSafeWalletConfig} config - The merged wallet configuration.
    * @returns {Promise<BuiltUserOperation & {fee: bigint}>} The built operation plus its estimated fee.
    * @throws {Error} If the token paymaster reports that the Safe does not hold the paymaster token.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    */
   async _getUserOperationGasCost (txs, config) {
     const calls = WalletAccountReadOnlyMultisigSafe._toMetaTransactions(txs)
@@ -756,7 +761,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
 
       return { fee, ...buildResult }
     } catch (error) {
-      if (error instanceof AbstractionKitError && error.message.includes('AA50')) {
+      if (WalletAccountReadOnlyMultisigSafe._isAA50Error(error)) {
         throw new Error('Simulation failed: not enough funds in the Safe to repay the paymaster.')
       }
       throw error
@@ -929,6 +934,11 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
       maxFeePerGas: BigInt(result.fast.maxFeePerGas),
       maxPriorityFeePerGas: BigInt(result.fast.maxPriorityFeePerGas)
     }
+  }
+
+  /** @private */
+  static _isAA50Error (error) {
+    return error instanceof AbstractionKitError && error.message.includes('AA50')
   }
 
   /** @private */

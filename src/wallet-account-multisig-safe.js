@@ -302,6 +302,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {MultisigTransactionOptions & Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [options] - Send and paymaster config options
    * @returns {Promise<MultisigProposal & MultisigInteractionResult>} The created proposal; its `status` is `'executed'` when `autoExecute` ran to completion, otherwise `'pending'`. When it auto-executed, `transaction` holds the on-chain result.
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async propose (tx, options = {}) {
@@ -318,7 +319,9 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {MultisigTransactionOptions & Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [options] - Send and paymaster config options
    * @returns {Promise<MultisigProposal & MultisigInteractionResult>} The created proposal; its `status` is `'executed'` when `autoExecute` ran to completion, otherwise `'pending'`. When it auto-executed, `transaction` holds the on-chain result.
    * @throws {ValueError} If the estimated fee exceeds the configured `transferMaxFee`.
+   * @throws {Error} If `transferMaxFee` is set and the paymaster reports AA50 (the Safe cannot repay the paymaster).
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode without a `transferMaxFee`, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async proposeTransfer (transferOptions, options = {}) {
@@ -327,22 +330,9 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
     const tx = await WalletAccountEvm._getTransferTransaction(transferOptions)
 
     const { isSponsored, useNativeCoins, transferMaxFee } = mergedConfig
-    if (!isSponsored && !useNativeCoins && transferMaxFee !== undefined) {
-      const { fee } = await this.quoteSendTransaction(tx, config)
-      if (fee > transferMaxFee) {
-        throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.")
-      }
+    const maxFee = isSponsored || useNativeCoins ? undefined : transferMaxFee
 
-      return await this._submitTransaction(tx, config, autoExecute, BigInt(transferMaxFee)).catch((error) => {
-        if (WalletAccountReadOnlyMultisigSafe._isApproveBelowCostError(error)) {
-          throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.", { cause: error })
-        }
-
-        throw error
-      })
-    }
-
-    return await this._submitTransaction(tx, config, autoExecute)
+    return await this._submitTransaction(tx, config, autoExecute, maxFee)
   }
 
   /**
@@ -388,6 +378,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @throws {ValueError} If the original proposal has no nonce to reuse.
    * @throws {HashMismatchError} If the proposal returned by the coordinator does not hash to the requested id.
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async rejectProposal (proposalId) {
@@ -437,6 +428,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {MultisigOptions & Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [options] - Options with optional threshold and paymaster config
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async addOwner (ownerAddress, options = {}) {
@@ -457,6 +449,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {MultisigOptions & Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [options] - Options with optional threshold and paymaster config
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async removeOwner (ownerAddress, options = {}) {
@@ -482,6 +475,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async swapOwner (oldOwnerAddress, newOwnerAddress, config) {
@@ -503,6 +497,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async changeThreshold (newThreshold, config) {
@@ -522,6 +517,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {ValueError} If there are no owner or threshold changes to make.
    * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
    */
   async updateOwners (newOwners, newThreshold, config) {
@@ -602,16 +598,34 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @protected
    * @param {EvmTransaction | EvmTransaction[]} transaction - The transaction(s) to propose
    * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
+   * @param {number | bigint} [maxFee] - The transfer max fee, in base units: when set, the proposal is rejected before signing if the operation's fee exceeds it, and in token mode the operation approves it to the paymaster.
    * @returns {Promise<MultisigProposal>} The proposal result
    * @throws {SignerError} If the signer is not an owner of the Safe.
+   * @throws {ValueError} If `maxFee` is set and the operation's fee exceeds it.
+   * @throws {Error} If `maxFee` is set and the paymaster reports AA50 (the Safe cannot repay the paymaster).
+   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    */
-  async _propose (transaction, config, approveAmount) {
+  async _propose (transaction, config, maxFee) {
     await this.validateSignerIsOwner()
 
     const threshold = await this.getThreshold()
     const chainId = this._config.chainId
 
-    const { userOp, smartAccount } = await this._createSafeOperation(transaction, config, approveAmount)
+    const approveAmount = maxFee === undefined ? undefined : BigInt(maxFee)
+    const { userOp, smartAccount } = await this._createSafeOperation(transaction, config, approveAmount).catch((error) => {
+      if (maxFee !== undefined && WalletAccountReadOnlyMultisigSafe._isAA50Error(error)) {
+        throw new Error('Simulation failed: not enough funds in the Safe to repay the paymaster.', { cause: error })
+      }
+      if (WalletAccountReadOnlyMultisigSafe._isApproveBelowCostError(error)) {
+        throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.", { cause: error })
+      }
+
+      throw error
+    })
+
+    if (maxFee !== undefined && await this._getExecutionFee(userOp, { ...this._config, ...config }) > maxFee) {
+      throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.")
+    }
 
     const signer = await this._buildSigner()
     userOp.signature = await smartAccount.signUserOperationWithSigners(userOp, [signer], chainId)
@@ -629,8 +643,8 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
   }
 
   /** @private */
-  async _submitTransaction (tx, config, autoExecute, approveAmount) {
-    const proposal = await this._propose(tx, config, approveAmount)
+  async _submitTransaction (tx, config, autoExecute, maxFee) {
+    const proposal = await this._propose(tx, config, maxFee)
 
     if (autoExecute && proposal.confirmations >= proposal.threshold) {
       const transaction = await this._executeProposal(proposal.proposalId, { ...this._config, ...config })
