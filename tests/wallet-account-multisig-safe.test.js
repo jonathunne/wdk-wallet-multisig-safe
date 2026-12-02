@@ -994,6 +994,19 @@ describe('WalletAccountMultisigSafe', () => {
         )
       })
 
+      test('should rethrow the paymaster final-cost error of a proposal', async () => {
+        const paymasterError = new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'the token paymaster approval (800000) is below the token cost of the finished UserOperation (900000).',
+          { context: { approveAmount: '800000', tokenCost: '900000', quotedTokenCost: '400000' } }
+        )
+        jest.spyOn(Erc7677Paymaster.prototype, 'createPaymasterUserOperation').mockRejectedValue(paymasterError)
+        const erc20Account = createPaymasterAccount({ paymasterAddress: PAYMASTER_ADDRESS, paymasterTokenAddress: PAYMASTER_TOKEN_ADDRESS, transferMaxFee: 1_000_000n })
+
+        await expect(erc20Account.propose(TRANSACTION)).rejects.toBe(paymasterError)
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+      })
+
       test('should approve transferMaxFee to the token paymaster when proposing a transfer', async () => {
         const createPaymasterUserOperation = mockPaymasterResult({ ...DUMMY_USER_OPERATION, paymasterAndData: PAYMASTER_ADDRESS + PAYMASTER_DATA })
         const erc20Account = createPaymasterAccount({ paymasterAddress: PAYMASTER_ADDRESS, paymasterTokenAddress: PAYMASTER_TOKEN_ADDRESS, transferMaxFee: 1_000_000n })
@@ -1145,6 +1158,21 @@ describe('WalletAccountMultisigSafe', () => {
 
         await expect(promise).rejects.toThrow("The estimated fee exceeds the configured 'transferMaxFee' option.")
         await expect(promise).rejects.toHaveProperty('cause', paymasterError)
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should rethrow the paymaster final-cost error when no transferMaxFee is set', async () => {
+        const erc20Account = createErc20Account({})
+        const paymasterError = new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'the token paymaster approval (800000) is below the token cost of the finished UserOperation (900000).',
+          { context: { approveAmount: '800000', tokenCost: '900000', quotedTokenCost: '400000' } }
+        )
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(paymasterError)
+
+        await expect(erc20Account.proposeTransfer(TRANSFER_OPTIONS)).rejects.toBe(paymasterError)
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, undefined)
         expect(coordinator.submitProposal).not.toHaveBeenCalled()
         erc20Account.dispose()
       })

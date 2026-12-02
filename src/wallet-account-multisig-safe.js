@@ -603,7 +603,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
    * @throws {SignerError} If the signer is not an owner of the Safe.
    * @throws {ValueError} If `maxFee` is set and the operation's fee exceeds it.
    * @throws {Error} If `maxFee` is set and the paymaster reports AA50 (the Safe cannot repay the paymaster).
-   * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
+   * @throws {AbstractionKitError} If, in token mode without `maxFee`, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
    */
   async _propose (transaction, config, maxFee) {
     await this.validateSignerIsOwner()
@@ -616,7 +616,7 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
       if (maxFee !== undefined && WalletAccountReadOnlyMultisigSafe._isAA50Error(error)) {
         throw new Error('Simulation failed: not enough funds in the Safe to repay the paymaster.', { cause: error })
       }
-      if (WalletAccountReadOnlyMultisigSafe._isApproveBelowCostError(error)) {
+      if (maxFee !== undefined && WalletAccountReadOnlyMultisigSafe._isApproveBelowCostError(error)) {
         throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.", { cause: error })
       }
 
