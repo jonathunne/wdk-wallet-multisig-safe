@@ -230,6 +230,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * @returns {Promise<{fee: bigint}>} Estimated fee in paymaster token units or wei
      * @throws {Error} If the token paymaster reports that the Safe does not hold the paymaster token.
      * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+     * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
      * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
      */
     quoteSendTransaction(tx: EvmTransaction, config?: Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>): Promise<{
@@ -242,6 +243,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
      * @returns {Promise<{fee: bigint}>} Estimated fee in paymaster token units or wei
      * @throws {ConfigurationError} If, in token mode, the paymaster RPC returns a paymaster other than the configured `paymasterAddress` (or, when none is configured, one that is not a known token paymaster), or one that differs from the spender of the ERC-20 approval it quoted. This guards against the auto-generated ERC-20 approval targeting an unexpected paymaster contract.
+     * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
      * @throws {AbstractionKitError} If, in token mode without a configured `paymasterAddress`, the data of the returned paymaster cannot be decoded.
      */
     quoteTransfer(transferOptions: TransferOptions, config?: Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>): Promise<{
@@ -287,9 +289,11 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * @protected
      * @param {EvmTransaction | EvmTransaction[]} transaction - The transaction(s)
      * @param {Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>} [config] - If set, overrides the paymaster options defined in the wallet account configuration.
+     * @param {bigint} [approveAmount] - In token mode, the amount the operation approves to the paymaster instead of the paymaster client's default (twice the token cost).
      * @returns {Promise<BuiltUserOperation>} The built operation and signing context.
+     * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
      */
-    protected _createSafeOperation(transaction: EvmTransaction | EvmTransaction[], config?: Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>): Promise<BuiltUserOperation>;
+    protected _createSafeOperation(transaction: EvmTransaction | EvmTransaction[], config?: Partial<MultisigSafeWalletPaymasterTokenConfig | MultisigSafeWalletSponsoredConfig | MultisigSafeWalletNativeCoinsConfig>, approveAmount?: bigint): Promise<BuiltUserOperation>;
     /**
      * Builds a UserOperation with paymaster fields applied.
      *
@@ -297,9 +301,11 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * @param {import('abstractionkit').MetaTransaction[]} calls - The meta-transactions to include in the UserOperation.
      * @param {MultisigSafeWalletConfig} config - The merged wallet configuration.
      * @param {Object} [txOverrides] - Optional gas overrides extracted from the input transaction(s).
+     * @param {bigint} [approveAmount] - In token mode, the amount the operation approves to the paymaster instead of the paymaster client's default (twice the token cost).
      * @returns {Promise<BuiltUserOperation>} The built operation, signing context, and (in token mode) the paymaster quote.
+     * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
      */
-    protected _buildUserOperation(calls: import("abstractionkit").MetaTransaction[], config: MultisigSafeWalletConfig, txOverrides?: any): Promise<BuiltUserOperation>;
+    protected _buildUserOperation(calls: import("abstractionkit").MetaTransaction[], config: MultisigSafeWalletConfig, txOverrides?: any, approveAmount?: bigint): Promise<BuiltUserOperation>;
     /**
      * Builds a UserOperation and returns its estimated gas cost.
      *
@@ -308,6 +314,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * @param {MultisigSafeWalletConfig} config - The merged wallet configuration.
      * @returns {Promise<BuiltUserOperation & {fee: bigint}>} The built operation plus its estimated fee.
      * @throws {Error} If the token paymaster reports that the Safe does not hold the paymaster token.
+     * @throws {AbstractionKitError} If, in token mode, the paymaster's final response raises the token cost above the amount the operation approves to the paymaster.
      */
     protected _getUserOperationGasCost(txs: EvmTransaction[], config: MultisigSafeWalletConfig): Promise<BuiltUserOperation & {
         fee: bigint;
@@ -499,7 +506,7 @@ export type MultisigSafeWalletPaymasterTokenConfig = {
      */
     paymasterTokenAddress: string;
     /**
-     * - Maximum fee for transfers
+     * - Maximum fee for proposed transfers, in paymaster token base units. When set, it is also the amount a proposed transfer approves to the paymaster.
      */
     transferMaxFee?: number | bigint;
 };

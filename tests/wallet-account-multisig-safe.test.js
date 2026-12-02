@@ -20,7 +20,7 @@ import * as bip39 from 'bip39'
 
 import { TypedDataEncoder } from 'ethers'
 
-import { AbstractionKitError, Erc7677Paymaster } from 'abstractionkit'
+import { AbstractionKitError, ENTRYPOINT_V6, Erc7677Paymaster } from 'abstractionkit'
 
 import { afterEach, beforeEach, describe, expect, test, jest } from '@jest/globals'
 
@@ -591,7 +591,8 @@ describe('WalletAccountMultisigSafe', () => {
 
       expect(account._createSafeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ to: MOCK_SAFE_ADDRESS, value: '0', data: '0x' }),
-        { customNonce: 42n }
+        { customNonce: 42n },
+        undefined
       )
     })
 
@@ -978,6 +979,66 @@ describe('WalletAccountMultisigSafe', () => {
         expect(coordinator.submitProposal.mock.calls[0][1].userOperation.signature).toBe('0xsignature')
       })
 
+      test('should leave the approval of a proposal to the token paymaster default', async () => {
+        const createPaymasterUserOperation = mockPaymasterResult({ ...DUMMY_USER_OPERATION, paymasterAndData: PAYMASTER_ADDRESS + PAYMASTER_DATA })
+        const erc20Account = createPaymasterAccount({ paymasterAddress: PAYMASTER_ADDRESS, paymasterTokenAddress: PAYMASTER_TOKEN_ADDRESS, transferMaxFee: 1_000_000n })
+
+        await erc20Account.propose(TRANSACTION)
+
+        expect(createPaymasterUserOperation).toHaveBeenCalledWith(
+          await erc20Account._getSmartAccount.mock.results[0].value,
+          { ...DUMMY_USER_OPERATION },
+          MOCK_CONFIG.bundlerUrl,
+          { token: PAYMASTER_TOKEN_ADDRESS },
+          { entrypoint: ENTRYPOINT_V6 }
+        )
+      })
+
+      test('should rethrow the paymaster final-cost error of a proposal', async () => {
+        const paymasterError = new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'the token paymaster approval (800000) is below the token cost of the finished UserOperation (900000).',
+          { context: { approveAmount: '800000', tokenCost: '900000', quotedTokenCost: '400000' } }
+        )
+        jest.spyOn(Erc7677Paymaster.prototype, 'createPaymasterUserOperation').mockRejectedValue(paymasterError)
+        const erc20Account = createPaymasterAccount({ paymasterAddress: PAYMASTER_ADDRESS, paymasterTokenAddress: PAYMASTER_TOKEN_ADDRESS, transferMaxFee: 1_000_000n })
+
+        await expect(erc20Account.propose(TRANSACTION)).rejects.toBe(paymasterError)
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+      })
+
+      test('should approve transferMaxFee to the token paymaster when proposing a transfer', async () => {
+        const createPaymasterUserOperation = mockPaymasterResult({ ...DUMMY_USER_OPERATION, paymasterAndData: PAYMASTER_ADDRESS + PAYMASTER_DATA })
+        const erc20Account = createPaymasterAccount({ paymasterAddress: PAYMASTER_ADDRESS, paymasterTokenAddress: PAYMASTER_TOKEN_ADDRESS, transferMaxFee: 1_000_000n })
+        erc20Account._getExecutionFee = jest.fn().mockResolvedValue(1_000_000n)
+
+        await erc20Account.proposeTransfer({ token: PAYMASTER_TOKEN_ADDRESS, recipient: ACCOUNT_2.address, amount: 1000n })
+
+        expect(createPaymasterUserOperation).toHaveBeenCalledWith(
+          await erc20Account._getSmartAccount.mock.results[0].value,
+          { ...DUMMY_USER_OPERATION },
+          MOCK_CONFIG.bundlerUrl,
+          { token: PAYMASTER_TOKEN_ADDRESS },
+          { entrypoint: ENTRYPOINT_V6, approveAmount: 1_000_000n }
+        )
+        expect(coordinator.submitProposal).toHaveBeenCalledTimes(1)
+      })
+
+      test('should not set a paymaster approval for a sponsored operation', async () => {
+        const createPaymasterUserOperation = mockPaymasterResult({ ...DUMMY_USER_OPERATION, paymasterAndData: PAYMASTER_ADDRESS + PAYMASTER_DATA })
+        const sponsoredAccount = createPaymasterAccount({ isSponsored: true, sponsorshipPolicyId: 'dummy-policy' })
+
+        await sponsoredAccount.propose(TRANSACTION)
+
+        expect(createPaymasterUserOperation).toHaveBeenCalledWith(
+          await sponsoredAccount._getSmartAccount.mock.results[0].value,
+          { ...DUMMY_USER_OPERATION },
+          MOCK_CONFIG.bundlerUrl,
+          { sponsorshipPolicyId: 'dummy-policy' },
+          { entrypoint: ENTRYPOINT_V6 }
+        )
+      })
+
       test('should not check the paymaster address of a sponsored operation', async () => {
         mockPaymasterResult({ ...DUMMY_USER_OPERATION, paymasterAndData: WRONG_PAYMASTER + PAYMASTER_DATA })
         const sponsoredAccount = createPaymasterAccount({ isSponsored: true })
@@ -992,7 +1053,6 @@ describe('WalletAccountMultisigSafe', () => {
 
   describe('proposeTransfer', () => {
     test('should return MultisigTransactionResult', async () => {
-      account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
       account._coordinator = createMockCoordinator()
@@ -1012,57 +1072,186 @@ describe('WalletAccountMultisigSafe', () => {
       expect(result.status).toBe('executed')
     })
 
-    test('should throw when the fee exceeds transferMaxFee', async () => {
-      const erc20Account = new WalletAccountMultisigSafe(SEED_PHRASE, "0'/0/0", {
-        ...MOCK_CONFIG,
-        paymasterUrl: 'https://paymaster.dummy-network.example/rpc?apikey=dummy-key',
-        paymasterTokenAddress: '0x1234567890abcdef1234567890abcdef12345678',
-        transferMaxFee: 1n,
-        safeOptions: {
-          owners: [ACCOUNT.address],
-          threshold: 1
-        }
-      })
-      erc20Account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
-      erc20Account._safeAddress = MOCK_SAFE_ADDRESS
-      erc20Account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
-
-      const transferOptions = {
+    describe('with a transferMaxFee', () => {
+      const TRANSFER_OPTIONS = {
         token: '0x956962C34687A954e611A83619ABaA37Ce6bC78A',
         recipient: ACCOUNT_2.address,
         amount: 1000n
       }
 
-      await expect(erc20Account.proposeTransfer(transferOptions))
-        .rejects.toThrow("The estimated fee exceeds the configured 'transferMaxFee' option.")
+      let smartAccount
+      let coordinator
 
-      erc20Account.dispose()
-    })
+      const createErc20Account = (config) => {
+        const erc20Account = new WalletAccountMultisigSafe(SEED_PHRASE, "0'/0/0", {
+          ...MOCK_CONFIG,
+          paymasterUrl: 'https://paymaster.dummy-network.example/rpc?apikey=dummy-key',
+          paymasterTokenAddress: '0x1234567890abcdef1234567890abcdef12345678',
+          ...config,
+          safeOptions: {
+            owners: [ACCOUNT.address],
+            threshold: 1
+          }
+        })
+        smartAccount = createMockSmartAccount()
+        coordinator = createMockCoordinator()
+        erc20Account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount, chainId: 11155111n })
+        erc20Account._getExecutionFee = jest.fn().mockResolvedValue(MOCK_FEE)
+        erc20Account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+        erc20Account._coordinator = coordinator
+        erc20Account._safeAddress = MOCK_SAFE_ADDRESS
+        erc20Account._threshold = 1
+        erc20Account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
+        return erc20Account
+      }
 
-    test('should not throw when the fee equals transferMaxFee', async () => {
-      const erc20Account = new WalletAccountMultisigSafe(SEED_PHRASE, "0'/0/0", {
-        ...MOCK_CONFIG,
-        paymasterUrl: 'https://paymaster.dummy-network.example/rpc?apikey=dummy-key',
-        paymasterTokenAddress: '0x1234567890abcdef1234567890abcdef12345678',
-        transferMaxFee: MOCK_FEE,
-        safeOptions: {
-          owners: [ACCOUNT.address],
-          threshold: 1
-        }
+      test('should throw before signing when the fee of the operation exceeds transferMaxFee', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE - 1n })
+
+        await expect(erc20Account.proposeTransfer(TRANSFER_OPTIONS))
+          .rejects.toThrow("The estimated fee exceeds the configured 'transferMaxFee' option.")
+
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, MOCK_FEE - 1n)
+        expect(erc20Account._getExecutionFee).toHaveBeenCalledWith({}, { ...erc20Account._config })
+        expect(smartAccount.signUserOperationWithSigners).not.toHaveBeenCalled()
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+        erc20Account.dispose()
       })
-      erc20Account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
-      erc20Account._submitTransaction = jest.fn().mockResolvedValue({ proposalId: MOCK_SAFE_OP_HASH, confirmations: 1, threshold: 1, status: 'pending' })
-      erc20Account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
-      erc20Account._safeAddress = MOCK_SAFE_ADDRESS
 
-      const result = await erc20Account.proposeTransfer({
-        token: '0x956962C34687A954e611A83619ABaA37Ce6bC78A',
-        recipient: ACCOUNT_2.address,
-        amount: 1000n
+      test('should propose when the fee of the operation equals transferMaxFee', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE })
+
+        const result = await erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        expect(result).toEqual({ proposalId: MOCK_SAFE_OP_HASH, confirmations: 1, threshold: 1, status: 'pending' })
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledTimes(1)
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, MOCK_FEE)
+        expect(coordinator.submitProposal).toHaveBeenCalledTimes(1)
+        erc20Account.dispose()
       })
 
-      expect(result.proposalId).toBe(MOCK_SAFE_OP_HASH)
-      erc20Account.dispose()
+      test('should throw when the token cost exceeds the transferMaxFee approved to the paymaster', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: 400_000n })
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'overrides.approveAmount (400000) is below the token cost of the UserOperation (500000). The approval would not cover the fee.',
+          { context: { approveAmount: '400000', tokenCost: '500000' } }
+        ))
+
+        await expect(erc20Account.proposeTransfer(TRANSFER_OPTIONS))
+          .rejects.toThrow("The estimated fee exceeds the configured 'transferMaxFee' option.")
+
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should throw when the paymaster raises the token cost above the transferMaxFee approved to it', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: 400_000n })
+        const paymasterError = new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'the token paymaster approval (400000) is below the token cost of the finished UserOperation (450000).',
+          { context: { approveAmount: '400000', tokenCost: '450000', quotedTokenCost: '390000' } }
+        )
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(paymasterError)
+
+        const promise = erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        await expect(promise).rejects.toThrow("The estimated fee exceeds the configured 'transferMaxFee' option.")
+        await expect(promise).rejects.toHaveProperty('cause', paymasterError)
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should rethrow the paymaster final-cost error when no transferMaxFee is set', async () => {
+        const erc20Account = createErc20Account({})
+        const paymasterError = new AbstractionKitError(
+          'PAYMASTER_ERROR',
+          'the token paymaster approval (800000) is below the token cost of the finished UserOperation (900000).',
+          { context: { approveAmount: '800000', tokenCost: '900000', quotedTokenCost: '400000' } }
+        )
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(paymasterError)
+
+        await expect(erc20Account.proposeTransfer(TRANSFER_OPTIONS)).rejects.toBe(paymasterError)
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, undefined)
+        expect(coordinator.submitProposal).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should throw when the paymaster reports that the Safe cannot repay it', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE })
+        const bundlerError = new AbstractionKitError('BUNDLER_ERROR', 'AA50: paymaster postOp reverted')
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(bundlerError)
+
+        const promise = erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        await expect(promise).rejects.toThrow('Simulation failed: not enough funds in the Safe to repay the paymaster.')
+        await expect(promise).rejects.toHaveProperty('cause', bundlerError)
+        erc20Account.dispose()
+      })
+
+      test('should rethrow a paymaster error that does not concern the approval', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE })
+        const paymasterError = new AbstractionKitError('PAYMASTER_ERROR', 'overrides.approveAmount must be a bigint between 0 and 2^256 - 1, got 1', { context: { approveAmount: '1' } })
+        erc20Account._createSafeOperation = jest.fn().mockRejectedValue(paymasterError)
+
+        await expect(erc20Account.proposeTransfer(TRANSFER_OPTIONS)).rejects.toBe(paymasterError)
+        erc20Account.dispose()
+      })
+
+      test('should approve a number transferMaxFee as a bigint', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: 1_000_000 })
+        erc20Account._getExecutionFee = jest.fn().mockResolvedValue(1_000_000n)
+
+        await erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, 1_000_000n)
+        erc20Account.dispose()
+      })
+
+      test('should check the fee with the per-call paymaster options', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE })
+        const OPTIONS = { paymasterAddress: '0x000000000041F3aFe8892B48D88b6862efe0ec8d' }
+
+        await erc20Account.proposeTransfer(TRANSFER_OPTIONS, OPTIONS)
+
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), OPTIONS, MOCK_FEE)
+        expect(erc20Account._getExecutionFee).toHaveBeenCalledWith({ signature: '0xformattedsignature' }, { ...erc20Account._config, ...OPTIONS })
+        erc20Account.dispose()
+      })
+
+      test('should not apply transferMaxFee to a sponsored transfer', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE - 1n, isSponsored: true })
+
+        const result = await erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        expect(result.status).toBe('pending')
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, undefined)
+        expect(erc20Account._getExecutionFee).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should not apply transferMaxFee to a native-coins transfer', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE - 1n, useNativeCoins: true })
+
+        const result = await erc20Account.proposeTransfer(TRANSFER_OPTIONS)
+
+        expect(result.status).toBe('pending')
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, undefined)
+        expect(erc20Account._getExecutionFee).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
+
+      test('should not apply transferMaxFee to propose', async () => {
+        const erc20Account = createErc20Account({ transferMaxFee: MOCK_FEE - 1n })
+        const TRANSACTION = { to: ACCOUNT_2.address, value: 1000n, data: '0x' }
+
+        const result = await erc20Account.propose(TRANSACTION)
+
+        expect(result.status).toBe('pending')
+        expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(TRANSACTION, {}, undefined)
+        expect(erc20Account._getExecutionFee).not.toHaveBeenCalled()
+        erc20Account.dispose()
+      })
     })
   })
 

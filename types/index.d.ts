@@ -31,3 +31,4 @@ export type SafeTxServiceCoordinatorConfig = import("./src/coordinators/index.js
 export { default as WalletAccountReadOnlyMultisigSafe, DEFAULT_SAFE_MODULES_VERSION, DEFAULT_SAFE_VERSION } from "./src/wallet-account-read-only-multisig-safe.js";
 export { IMultisigCoordinator, SafeTxServiceCoordinator, toJsonSafe } from "./src/coordinators/index.js";
 export { ConfigurationError, HashMismatchError } from "./src/errors.js";
+export { AbstractionKitError } from "abstractionkit";
