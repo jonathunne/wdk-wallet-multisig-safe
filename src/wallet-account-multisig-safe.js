@@ -46,8 +46,6 @@ import WalletAccountReadOnlyMultisigSafe from './wallet-account-read-only-multis
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransactionResult} TransactionResult */
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
 
-/** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
-
 /** @typedef {import('./errors.js').ConfigurationError} ConfigurationError */
 
 /**
