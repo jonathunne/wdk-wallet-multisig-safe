@@ -15,8 +15,10 @@
 'use strict'
 
 import { describe, expect, test } from '@jest/globals'
+import * as abstractionkit from 'abstractionkit'
 
 import WalletManagerMultisigSafe, {
+  AbstractionKitError,
   WalletAccountMultisigSafe,
   WalletAccountReadOnlyMultisigSafe
 } from '../index.js'
@@ -239,5 +241,11 @@ describe('WalletManagerMultisigSafe', () => {
       expect(() => manager.dispose()).not.toThrow()
       expect(account1._signerAccount).toBe(null)
     })
+  })
+})
+
+describe('exports', () => {
+  test('should export the AbstractionKitError class its methods throw', () => {
+    expect(AbstractionKitError).toBe(abstractionkit.AbstractionKitError)
   })
 })

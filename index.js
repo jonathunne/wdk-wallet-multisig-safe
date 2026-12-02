@@ -87,3 +87,5 @@ export { IMultisigCoordinator, SafeTxServiceCoordinator, toJsonSafe } from './sr
 // ============================================
 
 export { ConfigurationError, HashMismatchError } from './src/errors.js'
+
+export { AbstractionKitError } from 'abstractionkit'
