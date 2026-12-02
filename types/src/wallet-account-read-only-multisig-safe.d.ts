@@ -8,6 +8,7 @@
 /** @typedef {import('@tetherto/wdk-wallet-evm').EvmTransaction} EvmTransaction */
 /** @typedef {import('@tetherto/wdk-wallet-evm').EvmTransactionReceipt} EvmTransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
+/** @typedef {import('abstractionkit').UserOperationV6} UserOperationV6 */
 /** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
 /** @typedef {import('abstractionkit').UserOperationReceiptResult} UserOperationReceipt */
 /** @typedef {import('abstractionkit').SafeAccountV0_2_0} SafeAccount */
@@ -266,10 +267,10 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * returns them split (as the Safe Transaction Service does), and drops any field a UserOperation does not have.
      *
      * @protected
-     * @param {UserOperationV7} userOperation - The stored UserOperation.
-     * @returns {UserOperationV7} The UserOperation with BigInt numeric fields.
+     * @param {Record<string, unknown>} userOperation - The UserOperation as the coordinator stored it.
+     * @returns {UserOperationV6} The v0.6 UserOperation with BigInt numeric fields.
      */
-    protected _rebuildUserOperation(userOperation: UserOperationV7): UserOperationV7;
+    protected _rebuildUserOperation(userOperation: Record<string, unknown>): UserOperationV6;
     /**
      * Returns the maximum cost of executing a user operation, in the asset the Safe pays gas with: zero when the
      * operation is sponsored, paymaster token units when it pays with a token, and wei otherwise. Token amounts are
@@ -402,6 +403,7 @@ export type TransactionResult = import("@tetherto/wdk-wallet-evm").TransactionRe
 export type EvmTransaction = import("@tetherto/wdk-wallet-evm").EvmTransaction;
 export type EvmTransactionReceipt = import("@tetherto/wdk-wallet-evm").EvmTransactionReceipt;
 export type TransferOptions = import("@tetherto/wdk-wallet-evm").TransferOptions;
+export type UserOperationV6 = import("abstractionkit").UserOperationV6;
 export type UserOperationV7 = import("abstractionkit").UserOperationV7;
 export type UserOperationReceipt = import("abstractionkit").UserOperationReceiptResult;
 export type SafeAccount = import("abstractionkit").SafeAccountV0_2_0;

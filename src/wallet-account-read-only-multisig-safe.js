@@ -49,6 +49,7 @@ import { ConfigurationError } from './errors.js'
 /** @typedef {import('@tetherto/wdk-wallet-evm').EvmTransactionReceipt} EvmTransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
 
+/** @typedef {import('abstractionkit').UserOperationV6} UserOperationV6 */
 /** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
 /** @typedef {import('abstractionkit').UserOperationReceiptResult} UserOperationReceipt */
 /** @typedef {import('abstractionkit').SafeAccountV0_2_0} SafeAccount */
@@ -624,8 +625,8 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * returns them split (as the Safe Transaction Service does), and drops any field a UserOperation does not have.
    *
    * @protected
-   * @param {UserOperationV7} userOperation - The stored UserOperation.
-   * @returns {UserOperationV7} The UserOperation with BigInt numeric fields.
+   * @param {Record<string, unknown>} userOperation - The UserOperation as the coordinator stored it.
+   * @returns {UserOperationV6} The v0.6 UserOperation with BigInt numeric fields.
    */
   _rebuildUserOperation (userOperation) {
     const toBigInt = (value) => (value === undefined || value === null) ? value : BigInt(value)
