@@ -56,6 +56,14 @@ describe('SafeTxServiceCoordinator', () => {
       await expect(coordinator.getProposal(PROPOSAL_ID)).rejects.toThrow('Service Unavailable')
     })
 
+    test('returns null when the service reports that no operation matches the id', async () => {
+      const coordinator = coordinatorWithApiKit({
+        getSafeOperation: jest.fn().mockRejectedValue(new Error('No SafeOperation matches the given query.'))
+      })
+
+      expect(await coordinator.getProposal(PROPOSAL_ID)).toBeNull()
+    })
+
     test('returns null regardless of the not-found message casing', async () => {
       const coordinator = coordinatorWithApiKit({
         getSafeOperation: jest.fn().mockRejectedValue(new Error('NOT FOUND'))
@@ -78,6 +86,14 @@ describe('SafeTxServiceCoordinator', () => {
     test('returns null when the service reports the message was not found', async () => {
       const coordinator = coordinatorWithApiKit({
         getMessage: jest.fn().mockRejectedValue(new Error('Not found.'))
+      })
+
+      expect(await coordinator.getMessage(MESSAGE_ID)).toBeNull()
+    })
+
+    test('returns null when the service reports that no message matches the id', async () => {
+      const coordinator = coordinatorWithApiKit({
+        getMessage: jest.fn().mockRejectedValue(new Error('No SafeMessage matches the given query.'))
       })
 
       expect(await coordinator.getMessage(MESSAGE_ID)).toBeNull()

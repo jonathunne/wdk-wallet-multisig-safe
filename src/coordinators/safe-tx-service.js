@@ -111,7 +111,9 @@ export default class SafeTxServiceCoordinator {
 
   /** @private */
   _isNotFoundError (error) {
-    return error?.message?.toLowerCase().includes('not found')
+    const message = error?.message?.toLowerCase() ?? ''
+
+    return message.includes('not found') || message.includes('matches the given query')
   }
 
   /** @private */
