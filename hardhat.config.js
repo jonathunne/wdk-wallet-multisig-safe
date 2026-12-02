@@ -1,9 +1,8 @@
-require('@nomicfoundation/hardhat-ethers')
-
 /** @type {import('hardhat/config').HardhatUserConfig} */
-module.exports = {
+export default {
   networks: {
     hardhat: {
+      type: 'edr-simulated',
       chainId: 1,
       accounts: {
         mnemonic: 'test test test test test test test test test test test junk',
@@ -17,8 +16,7 @@ module.exports = {
         enabled: true
       },
       mining: {
-        autoMine: true,
-        interval: [0, 0]
+        auto: true
       }
     }
   }
