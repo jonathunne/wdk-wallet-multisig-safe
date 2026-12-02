@@ -261,7 +261,9 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      */
     quoteExecuteProposal(proposalId: string): Promise<Omit<TransactionResult, "hash">>;
     /**
-     * Coerces a stored UserOperation's numeric fields back to BigInt (a coordinator may serialize them as strings).
+     * Rebuilds the UserOperation of a stored proposal: coerces its numeric fields back to BigInt (a coordinator may
+     * serialize them as strings), joins `paymaster` and `paymasterData` into `paymasterAndData` when the coordinator
+     * returns them split (as the Safe Transaction Service does), and drops any field a UserOperation does not have.
      *
      * @protected
      * @param {UserOperationV7} userOperation - The stored UserOperation.

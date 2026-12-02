@@ -273,8 +273,6 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
      */
     dispose(): void;
     /** @private */
-    private _buildSigner;
-    /** @private */
     private _signTypedData;
     /** @private */
     private _verifyProposalId;

@@ -679,6 +679,14 @@ describe('WalletAccountReadOnlyMultisigSafe', () => {
       expect(fee).toBe(0n)
     })
 
+    test('should return zero for a sponsored operation as the Safe Transaction Service returns it', async () => {
+      const account = createAccount(loadFixture('safe-tx-service-pending').userOperation)
+
+      const { fee } = await account.quoteExecuteProposal(MOCK_SAFE_OP_HASH)
+
+      expect(fee).toBe(0n)
+    })
+
     test('should return the token maximum signed into an operation paid through a candide paymaster', async () => {
       const account = createAccount(loadFixture('candide-token').userOperation)
       const requestMock = jest.fn().mockResolvedValue(DUMMY_GET_TOKENS_RESULT)

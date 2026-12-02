@@ -80,7 +80,6 @@ const MOCK_SAFE_OP_TYPED_DATA = {
 const createMockSmartAccount = (overrides = {}) => ({
   getOwners: jest.fn().mockResolvedValue([ACCOUNT.address]),
   getThreshold: jest.fn().mockResolvedValue(1),
-  signUserOperationWithSigners: jest.fn().mockResolvedValue('0xformattedsignature'),
   getSafeMessageEip712Data: jest.fn().mockReturnValue(MOCK_MESSAGE_EIP712),
   createStandardAddOwnerWithThresholdMetaTransaction: jest.fn().mockReturnValue({ to: MOCK_SAFE_ADDRESS, value: 0n, data: '0xaddowner' }),
   createRemoveOwnerMetaTransaction: jest.fn().mockResolvedValue({ to: MOCK_SAFE_ADDRESS, value: 0n, data: '0xremoveowner' }),
@@ -91,8 +90,10 @@ const createMockSmartAccount = (overrides = {}) => ({
 })
 
 const DUMMY_USER_OPERATION = {
+  sender: MOCK_SAFE_ADDRESS,
   nonce: '0',
   initCode: '0x',
+  callData: '0x',
   callGasLimit: '100000',
   verificationGasLimit: '100000',
   preVerificationGas: '50000',
@@ -499,6 +500,33 @@ describe('WalletAccountMultisigSafe', () => {
   })
 
   describe('approveProposal', () => {
+    test('should approve a proposal as the Safe Transaction Service returns it', async () => {
+      const PROPOSAL = JSON.parse(readFileSync(new URL('./fixtures/safe-tx-service-pending-sepolia.json', import.meta.url), 'utf8'))
+      const EXPECTED_SIGNATURE = '0x8c7207da121aaf13f8ccc67f42804c3046c7b849d220e5f6bc48f640ba4050fc19fba6f80b9b7f82b64dbc66994651642f5728b6759add48d12b44b0d24d0f691c'
+      const mockCoordinator = createMockCoordinator({ getProposal: jest.fn().mockResolvedValue(PROPOSAL) })
+      account._coordinator = mockCoordinator
+      account._threshold = 2
+      account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
+
+      const result = await account.approveProposal(PROPOSAL.safeOperationHash)
+
+      expect(mockCoordinator.confirmProposal).toHaveBeenCalledWith(PROPOSAL.safeOperationHash, EXPECTED_SIGNATURE)
+      expect(result).toEqual({ proposalId: PROPOSAL.safeOperationHash, confirmations: 1, threshold: 2, status: 'pending' })
+    })
+
+    test('should approve a native-coins proposal as the Safe Transaction Service returns it', async () => {
+      const PROPOSAL = JSON.parse(readFileSync(new URL('./fixtures/safe-tx-service-native-sepolia.json', import.meta.url), 'utf8'))
+      const EXPECTED_SIGNATURE = '0x3e69b8b183ac5329518adb4a14b12ec52893fbac1e52e307b105409c3cfdd9c33993e0a2685f949c72708c5f30ce382f85134798205a0e35695e3ca85e0f33d41c'
+      const mockCoordinator = createMockCoordinator({ getProposal: jest.fn().mockResolvedValue(PROPOSAL) })
+      account._coordinator = mockCoordinator
+      account._threshold = 2
+      account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
+
+      await account.approveProposal(PROPOSAL.safeOperationHash)
+
+      expect(mockCoordinator.confirmProposal).toHaveBeenCalledWith(PROPOSAL.safeOperationHash, EXPECTED_SIGNATURE)
+    })
+
     test('should return approval result with confirmations', async () => {
       const mockCoordinator = createMockCoordinator({
         getProposal: jest.fn().mockResolvedValue({
@@ -561,6 +589,7 @@ describe('WalletAccountMultisigSafe', () => {
       account._coordinator = mockCoordinator
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._safeAddress = MOCK_SAFE_ADDRESS
       account._threshold = 1
       account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
@@ -583,6 +612,7 @@ describe('WalletAccountMultisigSafe', () => {
       account._coordinator = mockCoordinator
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._safeAddress = MOCK_SAFE_ADDRESS
       account._threshold = 1
       account.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
@@ -642,11 +672,38 @@ describe('WalletAccountMultisigSafe', () => {
   })
 
   describe('executeProposal', () => {
+    test('should send the operation the Safe Transaction Service returns as a UserOperation', async () => {
+      const PROPOSAL = JSON.parse(readFileSync(new URL('./fixtures/safe-tx-service-approved-sepolia.json', import.meta.url), 'utf8'))
+      const EXPECTED_USER_OPERATION = {
+        sender: '0x9cdD9C30B342997D6465aa2256dCF530e1e74bC4',
+        nonce: 8n,
+        initCode: '0x',
+        callData: '0x541d63c8000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+        callGasLimit: 20717n,
+        verificationGasLimit: 348411n,
+        preVerificationGas: 151069n,
+        maxFeePerGas: 12n,
+        maxPriorityFeePerGas: 3n,
+        paymasterAndData: '0x36f4aa64673568782461bf03c75462f8ef0a1b76020000006b0f7eb59957344ab8ebaabc6668b9f0ce3905a82caedcb644cc701381eed1f6f648665b5dad2a0ee07532470a4cd98989fbab9c3d0a6879d794d1cf6f7bcaade74e6c1f1c',
+        signature: '0x00000000000000000000000012bb63ad222231c6a5b0bc6f3e8aec21556969ae314bf7edebe59af43bd8b6b86c585192b0a570f7a056af83b03a0b4f5942408f3ff3543f8a473c9845036fc61cb11f53426212f7a3e1918cd8711f23dab01dd5754ec34ae975d919d1d667da8c7b09e3aca336fc4016f200aca630434ff33095e501c54381ad0909c1d1ee4fd51c'
+      }
+      const bundler = createMockBundler()
+      account._coordinator = createMockCoordinator({ getProposal: jest.fn().mockResolvedValue(PROPOSAL) })
+      account._getBundler = jest.fn().mockReturnValue(bundler)
+      account._threshold = 2
+
+      const result = await account.executeProposal(PROPOSAL.safeOperationHash)
+
+      expect(bundler.sendUserOperation).toHaveBeenCalledWith(EXPECTED_USER_OPERATION, '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789')
+      expect(result).toEqual({ hash: MOCK_USER_OP_HASH, fee: 0n })
+    })
+
     test('should return the execution hash and the fee in wei when the Safe pays with native coins', async () => {
       const EXPECTED_FEE = 250000000000000n
 
       account._coordinator = createMockCoordinator()
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._getBundler = jest.fn().mockReturnValue(createMockBundler())
       account._threshold = 1
 
@@ -687,6 +744,7 @@ describe('WalletAccountMultisigSafe', () => {
           })
         })
         erc20Account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+        erc20Account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
         erc20Account._getBundler = jest.fn().mockReturnValue(createMockBundler())
         erc20Account._provider = { request: jest.fn().mockResolvedValue(DUMMY_GET_TOKENS_RESULT) }
         erc20Account._threshold = 1
@@ -701,6 +759,7 @@ describe('WalletAccountMultisigSafe', () => {
       const mockBundler = createMockBundler()
       account._coordinator = createMockCoordinator()
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._getBundler = jest.fn().mockReturnValue(mockBundler)
       account._threshold = 1
 
@@ -792,6 +851,7 @@ describe('WalletAccountMultisigSafe', () => {
       account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._coordinator = createMockCoordinator()
       account._getBundler = jest.fn().mockReturnValue(createMockBundler())
       account._safeAddress = MOCK_SAFE_ADDRESS
@@ -812,6 +872,7 @@ describe('WalletAccountMultisigSafe', () => {
       account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._coordinator = createMockCoordinator({
         getProposal: jest.fn().mockResolvedValue({
           confirmations: [{ owner: ACCOUNT.address }],
@@ -835,6 +896,7 @@ describe('WalletAccountMultisigSafe', () => {
       account.quoteSendTransaction = jest.fn().mockResolvedValue({ fee: MOCK_FEE })
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._coordinator = createMockCoordinator({
         getProposal: jest.fn().mockResolvedValue({
           confirmations: [{ owner: ACCOUNT.address }],
@@ -865,6 +927,7 @@ describe('WalletAccountMultisigSafe', () => {
       })
       sponsoredAccount._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       sponsoredAccount._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      sponsoredAccount._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       sponsoredAccount._coordinator = createMockCoordinator()
       sponsoredAccount._getBundler = jest.fn().mockReturnValue(createMockBundler())
       sponsoredAccount._safeAddress = MOCK_SAFE_ADDRESS
@@ -914,8 +977,7 @@ describe('WalletAccountMultisigSafe', () => {
         paymasterAccount._threshold = 1
         paymasterAccount.validateSignerIsOwner = jest.fn().mockResolvedValue(undefined)
         paymasterAccount._getSmartAccount = jest.fn().mockResolvedValue({
-          createUserOperation: jest.fn().mockResolvedValue({ ...DUMMY_USER_OPERATION }),
-          signUserOperationWithSigners: jest.fn().mockResolvedValue('0xsignature')
+          createUserOperation: jest.fn().mockResolvedValue({ ...DUMMY_USER_OPERATION })
         })
         paymasterAccount._getExpectedSigners = jest.fn().mockResolvedValue([ACCOUNT.address])
         return paymasterAccount
@@ -976,7 +1038,7 @@ describe('WalletAccountMultisigSafe', () => {
         expect(result.status).toBe('pending')
         expect(coordinator.submitProposal).toHaveBeenCalledTimes(1)
         expect(coordinator.submitProposal.mock.calls[0][1].userOperation.paymasterAndData).toBe(PAYMASTER_ADDRESS + PAYMASTER_DATA)
-        expect(coordinator.submitProposal.mock.calls[0][1].userOperation.signature).toBe('0xsignature')
+        expect(coordinator.submitProposal.mock.calls[0][1].userOperation.signature).toBe('0x9597ca5248ff4f8f5e14636c253ec1d1456e79a4ce04d13d13939232208c69ef6b34e9ec53bb74c1e96eed955fb47eff58380a31ee127124295023a456f271cd1c')
       })
 
       test('should leave the approval of a proposal to the token paymaster default', async () => {
@@ -1055,6 +1117,7 @@ describe('WalletAccountMultisigSafe', () => {
     test('should return MultisigTransactionResult', async () => {
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._coordinator = createMockCoordinator()
       account._getBundler = jest.fn().mockReturnValue(createMockBundler())
       account._safeAddress = MOCK_SAFE_ADDRESS
@@ -1079,7 +1142,6 @@ describe('WalletAccountMultisigSafe', () => {
         amount: 1000n
       }
 
-      let smartAccount
       let coordinator
 
       const createErc20Account = (config) => {
@@ -1093,11 +1155,12 @@ describe('WalletAccountMultisigSafe', () => {
             threshold: 1
           }
         })
-        smartAccount = createMockSmartAccount()
         coordinator = createMockCoordinator()
-        erc20Account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount, chainId: 11155111n })
+        erc20Account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: createMockSmartAccount(), chainId: 11155111n })
         erc20Account._getExecutionFee = jest.fn().mockResolvedValue(MOCK_FEE)
         erc20Account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+        erc20Account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
+        erc20Account._signTypedData = jest.fn().mockResolvedValue('0xsignature')
         erc20Account._coordinator = coordinator
         erc20Account._safeAddress = MOCK_SAFE_ADDRESS
         erc20Account._threshold = 1
@@ -1113,7 +1176,7 @@ describe('WalletAccountMultisigSafe', () => {
 
         expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), {}, MOCK_FEE - 1n)
         expect(erc20Account._getExecutionFee).toHaveBeenCalledWith({}, { ...erc20Account._config })
-        expect(smartAccount.signUserOperationWithSigners).not.toHaveBeenCalled()
+        expect(erc20Account._signTypedData).not.toHaveBeenCalled()
         expect(coordinator.submitProposal).not.toHaveBeenCalled()
         erc20Account.dispose()
       })
@@ -1215,7 +1278,7 @@ describe('WalletAccountMultisigSafe', () => {
         await erc20Account.proposeTransfer(TRANSFER_OPTIONS, OPTIONS)
 
         expect(erc20Account._createSafeOperation).toHaveBeenCalledWith(await WalletAccountEvm._getTransferTransaction(TRANSFER_OPTIONS), OPTIONS, MOCK_FEE)
-        expect(erc20Account._getExecutionFee).toHaveBeenCalledWith({ signature: '0xformattedsignature' }, { ...erc20Account._config, ...OPTIONS })
+        expect(erc20Account._getExecutionFee).toHaveBeenCalledWith({ signature: '0xsignature' }, { ...erc20Account._config, ...OPTIONS })
         erc20Account.dispose()
       })
 
@@ -1263,6 +1326,7 @@ describe('WalletAccountMultisigSafe', () => {
       account._getSmartAccount = jest.fn().mockResolvedValue(mockSmartAccount)
       account._createSafeOperation = jest.fn().mockResolvedValue({ userOp: {}, smartAccount: mockSmartAccount, chainId: 11155111n })
       account._getProposalId = jest.fn().mockReturnValue(MOCK_SAFE_OP_HASH)
+      account._getProposalTypedData = jest.fn().mockReturnValue(MOCK_SAFE_OP_TYPED_DATA)
       account._coordinator = createMockCoordinator()
       account._safeAddress = MOCK_SAFE_ADDRESS
       account._threshold = 1
