@@ -39,7 +39,9 @@ export interface IMultisigCoordinator<TProposal = Record<string, unknown>, TMess
     /**
      * Submits a new transaction proposal so the other owners can confirm it.
      *
-     * @param {TProposal} proposal - The signed transaction proposal to share. Opaque to the coordinator, which must persist it so {@link getProposal} can return it intact.
+     * @param {TProposal} proposal - The signed transaction proposal to share. Persist it so {@link getProposal} can
+     *   return it intact, and store `userOperation.signature` (the proposer's 65-byte signature over the proposal ID,
+     *   the same format {@link confirmProposal} receives) as its first confirmation.
      * @returns {Promise<void>}
      */
     submitProposal(proposalId: string, proposal: TProposal): Promise<void>;
