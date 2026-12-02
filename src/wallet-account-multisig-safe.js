@@ -609,10 +609,9 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
     await this.validateSignerIsOwner()
 
     const threshold = await this.getThreshold()
-    const chainId = this._config.chainId
 
     const approveAmount = maxFee === undefined ? undefined : BigInt(maxFee)
-    const { userOp, smartAccount } = await this._createSafeOperation(transaction, config, approveAmount).catch((error) => {
+    const { userOp } = await this._createSafeOperation(transaction, config, approveAmount).catch((error) => {
       if (maxFee !== undefined && WalletAccountReadOnlyMultisigSafe._isAA50Error(error)) {
         throw new Error('Simulation failed: not enough funds in the Safe to repay the paymaster.', { cause: error })
       }
@@ -627,8 +626,8 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
       throw new ValueError("The estimated fee exceeds the configured 'transferMaxFee' option.")
     }
 
-    const signer = await this._buildSigner()
-    userOp.signature = await smartAccount.signUserOperationWithSigners(userOp, [signer], chainId)
+    const { domain, types, messageValue } = this._getProposalTypedData(userOp)
+    userOp.signature = await this._signTypedData({ domain, types, message: messageValue })
 
     const proposalId = this._getProposalId(userOp)
 
@@ -685,14 +684,6 @@ export default class WalletAccountMultisigSafe extends WalletAccountReadOnlyMult
     return {
       hash,
       fee
-    }
-  }
-
-  /** @private */
-  async _buildSigner () {
-    return {
-      address: await this._signerAccount.getAddress(),
-      signTypedData: async (typedData) => this._signTypedData(typedData)
     }
   }
 

@@ -1,0 +1,36 @@
+{
+  "description": "candide-sponsored operation proposed by the first owner of the 2-of-2 Sepolia test Safe, as the Safe Transaction Service returns it (paymaster fields split, service-only fields added). Captured before the second owner approved.",
+  "created": "2026-12-02T02:10:09.340995Z",
+  "modified": "2026-12-02T02:10:09.340995Z",
+  "safeOperationHash": "0xa32283109e6f9775138f8ac83b4bc6b0ac896630caa7cfd50d2599a37ae10ca7",
+  "validAfter": null,
+  "validUntil": null,
+  "moduleAddress": "0xa581c4A4DB7175302464fF3C06380BC3270b4037",
+  "confirmations": [
+    {
+      "created": "2026-12-02T02:10:09.350405Z",
+      "modified": "2026-12-02T02:10:09.350405Z",
+      "owner": "0x846dC48D4eAAF0cF53A42193d31861d866ff8d53",
+      "signature": "0x12bb63ad222231c6a5b0bc6f3e8aec21556969ae314bf7edebe59af43bd8b6b86c585192b0a570f7a056af83b03a0b4f5942408f3ff3543f8a473c9845036fc61c",
+      "signatureType": "EOA"
+    }
+  ],
+  "preparedSignature": "0x00000000000000000000000012bb63ad222231c6a5b0bc6f3e8aec21556969ae314bf7edebe59af43bd8b6b86c585192b0a570f7a056af83b03a0b4f5942408f3ff3543f8a473c9845036fc61c",
+  "userOperation": {
+    "ethereumTxHash": null,
+    "sender": "0x9cdD9C30B342997D6465aa2256dCF530e1e74bC4",
+    "userOperationHash": "0xc8da7480448049b557fb42d67a8a73160701e3b183b2b89ad1557d0e0eb5d995",
+    "nonce": "8",
+    "initCode": "0x",
+    "callData": "0x541d63c8000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "callGasLimit": "20717",
+    "verificationGasLimit": "348411",
+    "preVerificationGas": "151069",
+    "maxFeePerGas": "12",
+    "maxPriorityFeePerGas": "3",
+    "paymaster": "0x36F4Aa64673568782461bF03C75462f8ef0A1b76",
+    "paymasterData": "0x020000006b0f7eb59957344ab8ebaabc6668b9f0ce3905a82caedcb644cc701381eed1f6f648665b5dad2a0ee07532470a4cd98989fbab9c3d0a6879d794d1cf6f7bcaade74e6c1f1c",
+    "signature": "0x12bb63ad222231c6a5b0bc6f3e8aec21556969ae314bf7edebe59af43bd8b6b86c585192b0a570f7a056af83b03a0b4f5942408f3ff3543f8a473c9845036fc61c",
+    "entryPoint": "0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789"
+  }
+}

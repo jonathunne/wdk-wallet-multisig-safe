@@ -14,7 +14,7 @@
 
 'use strict'
 
-import { keccak256, toUtf8Bytes, hashMessage, Interface, JsonRpcProvider } from 'ethers'
+import { concat, keccak256, toUtf8Bytes, hashMessage, Interface, JsonRpcProvider } from 'ethers'
 
 import { WalletAccountReadOnly, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 
@@ -49,6 +49,7 @@ import { ConfigurationError } from './errors.js'
 /** @typedef {import('@tetherto/wdk-wallet-evm').EvmTransactionReceipt} EvmTransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
 
+/** @typedef {import('abstractionkit').UserOperationV6} UserOperationV6 */
 /** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
 /** @typedef {import('abstractionkit').UserOperationReceiptResult} UserOperationReceipt */
 /** @typedef {import('abstractionkit').SafeAccountV0_2_0} SafeAccount */
@@ -619,25 +620,30 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
   }
 
   /**
-   * Coerces a stored UserOperation's numeric fields back to BigInt (a coordinator may serialize them as strings).
+   * Rebuilds the UserOperation of a stored proposal: coerces its numeric fields back to BigInt (a coordinator may
+   * serialize them as strings), joins `paymaster` and `paymasterData` into `paymasterAndData` when the coordinator
+   * returns them split (as the Safe Transaction Service does), and drops any field a UserOperation does not have.
    *
    * @protected
-   * @param {UserOperationV7} userOperation - The stored UserOperation.
-   * @returns {UserOperationV7} The UserOperation with BigInt numeric fields.
+   * @param {Record<string, unknown>} userOperation - The UserOperation as the coordinator stored it.
+   * @returns {UserOperationV6} The v0.6 UserOperation with BigInt numeric fields.
    */
   _rebuildUserOperation (userOperation) {
     const toBigInt = (value) => (value === undefined || value === null) ? value : BigInt(value)
+    const { paymaster, paymasterData } = userOperation
 
     return {
-      ...userOperation,
+      sender: userOperation.sender,
       nonce: toBigInt(userOperation.nonce),
+      initCode: userOperation.initCode,
+      callData: userOperation.callData,
       callGasLimit: toBigInt(userOperation.callGasLimit),
       verificationGasLimit: toBigInt(userOperation.verificationGasLimit),
       preVerificationGas: toBigInt(userOperation.preVerificationGas),
       maxFeePerGas: toBigInt(userOperation.maxFeePerGas),
       maxPriorityFeePerGas: toBigInt(userOperation.maxPriorityFeePerGas),
-      paymasterVerificationGasLimit: toBigInt(userOperation.paymasterVerificationGasLimit),
-      paymasterPostOpGasLimit: toBigInt(userOperation.paymasterPostOpGasLimit)
+      paymasterAndData: userOperation.paymasterAndData ?? (paymaster ? concat([paymaster, paymasterData]) : '0x'),
+      signature: userOperation.signature
     }
   }
 
