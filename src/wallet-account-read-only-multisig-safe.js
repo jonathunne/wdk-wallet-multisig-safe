@@ -50,7 +50,6 @@ import { ConfigurationError } from './errors.js'
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
 
 /** @typedef {import('abstractionkit').UserOperationV6} UserOperationV6 */
-/** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
 /** @typedef {import('abstractionkit').UserOperationReceiptResult} UserOperationReceipt */
 /** @typedef {import('abstractionkit').SafeAccountV0_2_0} SafeAccount */
 /** @typedef {import('abstractionkit').TokenQuote} TokenQuote */
@@ -69,7 +68,7 @@ import { ConfigurationError } from './errors.js'
 
 /**
  * @typedef {Object} BuiltUserOperation
- * @property {UserOperationV7} userOp - The fully-populated UserOperation ready to sign.
+ * @property {UserOperationV6} userOp - The fully-populated v0.6 UserOperation ready to sign.
  * @property {SafeAccount} smartAccount - The Safe account that will execute the operation.
  * @property {'native' | 'sponsored' | 'token'} mode - The paymaster mode used to build the operation.
  * @property {bigint} chainId - The chain id captured at build time.
@@ -654,7 +653,7 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
    * The amount is a ceiling: the actual charge is usually well below it.
    *
    * @protected
-   * @param {UserOperationV7} userOperation - The user operation to execute.
+   * @param {UserOperationV6} userOperation - The user operation to execute.
    * @param {MultisigSafeWalletConfig} [config] - The paymaster configuration the operation was built with (default:
    *   the wallet account configuration).
    * @returns {Promise<bigint>} The maximum execution cost.

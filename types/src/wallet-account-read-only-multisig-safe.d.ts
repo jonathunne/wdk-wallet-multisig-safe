@@ -9,7 +9,6 @@
 /** @typedef {import('@tetherto/wdk-wallet-evm').EvmTransactionReceipt} EvmTransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet-evm').TransferOptions} TransferOptions */
 /** @typedef {import('abstractionkit').UserOperationV6} UserOperationV6 */
-/** @typedef {import('abstractionkit').UserOperationV7} UserOperationV7 */
 /** @typedef {import('abstractionkit').UserOperationReceiptResult} UserOperationReceipt */
 /** @typedef {import('abstractionkit').SafeAccountV0_2_0} SafeAccount */
 /** @typedef {import('abstractionkit').TokenQuote} TokenQuote */
@@ -278,14 +277,14 @@ export default class WalletAccountReadOnlyMultisigSafe extends WalletAccountRead
      * The amount is a ceiling: the actual charge is usually well below it.
      *
      * @protected
-     * @param {UserOperationV7} userOperation - The user operation to execute.
+     * @param {UserOperationV6} userOperation - The user operation to execute.
      * @param {MultisigSafeWalletConfig} [config] - The paymaster configuration the operation was built with (default:
      *   the wallet account configuration).
      * @returns {Promise<bigint>} The maximum execution cost.
      * @throws {AbstractionKitError} If the operation uses a paymaster whose data cannot be decoded and the account is
      *   not sponsored.
      */
-    protected _getExecutionFee(userOperation: UserOperationV7, config?: MultisigSafeWalletConfig): Promise<bigint>;
+    protected _getExecutionFee(userOperation: UserOperationV6, config?: MultisigSafeWalletConfig): Promise<bigint>;
     /**
      * Builds an unsigned UserOperation from the given transaction(s), applying the configured paymaster.
      *
@@ -404,7 +403,6 @@ export type EvmTransaction = import("@tetherto/wdk-wallet-evm").EvmTransaction;
 export type EvmTransactionReceipt = import("@tetherto/wdk-wallet-evm").EvmTransactionReceipt;
 export type TransferOptions = import("@tetherto/wdk-wallet-evm").TransferOptions;
 export type UserOperationV6 = import("abstractionkit").UserOperationV6;
-export type UserOperationV7 = import("abstractionkit").UserOperationV7;
 export type UserOperationReceipt = import("abstractionkit").UserOperationReceiptResult;
 export type SafeAccount = import("abstractionkit").SafeAccountV0_2_0;
 export type TokenQuote = import("abstractionkit").TokenQuote;
@@ -430,9 +428,9 @@ export type PredictedSafeOptions = {
 };
 export type BuiltUserOperation = {
     /**
-     * - The fully-populated UserOperation ready to sign.
+     * - The fully-populated v0.6 UserOperation ready to sign.
      */
-    userOp: UserOperationV7;
+    userOp: UserOperationV6;
     /**
      * - The Safe account that will execute the operation.
      */
